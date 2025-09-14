@@ -27,7 +27,7 @@ Claude Swarm orchestrates multiple Claude Code instances as a collaborative AI d
 
 ## Installation
 
-Install [Claude CLI](https://docs.anthropic.com/en/docs/claude-code/overview) if you haven't already:
+Install [Claude CLI](https://docs.anthropic.com/en/docs/claude-code/overview) if you haven't already (or alternatively, Codex CLI if you plan to use codex as the runner):
 
 ```bash
 npm install -g @anthropic-ai/claude-code
@@ -54,7 +54,7 @@ bundle install
 ## Prerequisites
 
 - Ruby 3.2.0 or higher
-- Claude CLI installed and configured
+- Claude CLI installed and configured (or Codex CLI if using the codex runner)
 - Any MCP servers you plan to use (optional)
 
 ## Usage
@@ -217,6 +217,9 @@ version: 1  # Required, currently only version 1 is supported
 swarm:
   name: "Swarm Name"  # Display name for your swarm
   main: instance_key  # Which instance to launch as the main interface
+  # Optional: choose which CLI to use for the main instance
+  # runner: claude   # default
+  # runner: codex    # use Codex CLI instead of Claude CLI
   before:  # Optional: commands to run before launching the swarm
     - "echo 'Setting up environment...'"
     - "npm install"
@@ -905,6 +908,13 @@ claude-swarm generate                       # Claude names file based on swarm f
 claude-swarm generate -o my-swarm.yml       # Custom output file
 claude-swarm generate --model opus          # Use a specific model
 
+# Use Codex CLI as the runner instead of Claude CLI
+CLAUDE_SWARM_RUNNER=codex claude-swarm                # via env var
+claude-swarm --runner codex                           # via CLI
+claude-swarm generate --runner codex                  # generate using Codex CLI
+  
+You can also set `swarm.runner: codex` in your `claude-swarm.yml` to default to Codex.
+
 # Show version
 claude-swarm version
 
@@ -1143,3 +1153,16 @@ Bug reports and pull requests are welcome on GitHub at https://github.com/parrud
 ## License
 
 The gem is available as open source under the terms of the [MIT License](LICENSE).
+### Codex Runner MCP Injection
+
+When using `runner: codex` (or `--runner codex`), Claude Swarm injects MCP servers for the main session via Codex `-c` config overrides. It translates the per-session `*.mcp.json` into flags like:
+
+```bash
+codex --model sonnet \
+  -c mcp_servers.helper.command="claude-swarm" \
+  -c mcp_servers.helper.args='["mcp-serve", "--name", "helper", ...]' \
+  -c mcp_servers.remote.url="http://localhost:8931/sse" \
+  --cd /path/to/dir
+```
+
+This avoids writing to `~/.codex/config.toml` and keeps MCP wiring session-scoped. If you maintain custom Codex config, these overrides only apply for the launched session.

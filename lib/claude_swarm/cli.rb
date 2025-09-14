@@ -14,6 +14,10 @@ module ClaudeSwarm
       type: :boolean,
       default: false,
       desc: "Run with --dangerously-skip-permissions for all instances"
+    method_option :runner,
+      type: :string,
+      banner: "[claude|codex]",
+      desc: "Runner CLI to launch the main instance (default: claude)"
     method_option :prompt,
       aliases: "-p",
       type: :string,
@@ -328,13 +332,23 @@ module ClaudeSwarm
       type: :string,
       default: "sonnet",
       desc: "Claude model to use for generation"
+    method_option :runner,
+      type: :string,
+      banner: "[claude|codex]",
+      desc: "Runner CLI to use for generation (default: claude)"
     def generate
-      # Check if claude command exists
+      # Determine runner CLI
+      runner_cli = (options[:runner] || ENV["CLAUDE_SWARM_RUNNER"] || "claude").to_s
+      unless ["claude", "codex"].include?(runner_cli)
+        error("Invalid --runner '#{runner_cli}'. Must be 'claude' or 'codex'")
+        exit(1)
+      end
+
+      # Check if runner command exists
       begin
-        system!("command -v claude > /dev/null 2>&1")
+        system!("command -v #{runner_cli} > /dev/null 2>&1")
       rescue Error
-        error("Claude CLI is not installed or not in PATH")
-        error("To install Claude CLI, visit: https://docs.anthropic.com/en/docs/claude-code")
+        error("#{runner_cli.capitalize} CLI is not installed or not in PATH")
         exit(1)
       end
 
@@ -345,13 +359,8 @@ module ClaudeSwarm
       # Build the pre-prompt
       preprompt = build_generation_prompt(readme_content, options[:output])
 
-      # Launch Claude in interactive mode with the initial prompt
-      cmd = [
-        "claude",
-        "--model",
-        options[:model],
-        preprompt,
-      ]
+      # Launch runner in interactive mode with the initial prompt
+      cmd = [runner_cli, "--model", options[:model], preprompt]
 
       # Execute and let the user take over
       exec(*cmd)

@@ -1,0 +1,25 @@
+version: 1
+swarm:
+  name: "Codex Runner Demo"
+  main: lead
+  # Use Codex CLI instead of Claude CLI for the main interactive session
+  runner: codex
+  instances:
+    lead:
+      description: "Lead developer coordinating the team (Codex runner)"
+      directory: .
+      model: sonnet
+      prompt: |
+        You are the lead developer coordinating the team using Codex as the shell UI.
+        Keep responses concise and delegate via MCP tools when needed.
+      # Typical tools allowed for the lead; connections will be exposed as mcp__ tools automatically
+      allowed_tools: [Read, Edit, Write, Bash]
+
+    # Example connected instance to demonstrate MCP tooling remains unchanged
+    helper:
+      description: "General helper agent"
+      directory: .
+      model: sonnet
+      prompt: |
+        You are a helpful teammate. Focus on specific tasks and return minimal, actionable results.
+      allowed_tools: [Read, Edit]

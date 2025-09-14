@@ -14,6 +14,7 @@ module ClaudeSwarm
     O_SERIES_MODEL_PATTERN = /^o\d+(\s+(Preview|preview))?(-pro|-mini|-deep-research|-mini-deep-research)?$/
 
     attr_reader :config, :config_path, :swarm, :swarm_name, :main_instance, :instances
+    attr_reader :runner
 
     def initialize(config_path, base_dir: nil, options: {})
       @config_path = Pathname.new(config_path).expand_path
@@ -129,6 +130,11 @@ module ClaudeSwarm
       @instances = {}
       @swarm["instances"].each do |name, config|
         @instances[name] = parse_instance(name, config)
+      end
+      # Determine runner (CLI to launch main instance). Precedence: CLI option -> ENV -> config -> default
+      @runner = (@options[:runner] || ENV["CLAUDE_SWARM_RUNNER"] || @swarm["runner"] || "claude").to_s
+      unless ["claude", "codex"].include?(@runner)
+        raise Error, "Invalid runner '#{@runner}'. Must be 'claude' or 'codex'"
       end
       validate_main_instance_provider
       validate_connections

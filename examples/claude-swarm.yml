@@ -2,6 +2,8 @@ version: 1
 swarm:
   name: "Rails Expert Team"
   main: lead_rails_dev
+  # Optional: use Codex CLI instead of Claude CLI for the main session
+  # runner: codex  # default is 'claude'
   instances:
     lead_rails_dev:
       description: "Senior Rails developer with 10+ years experience, coordinating the team and making architectural decisions"

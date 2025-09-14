@@ -496,7 +496,9 @@ module ClaudeSwarm
     end
 
     def build_main_command(instance)
-      parts = ["claude"]
+      # Choose runner CLI (claude or codex)
+      runner = @config.runner
+      parts = [runner]
 
       # Only add --model if ANTHROPIC_MODEL env var is not set
       unless ENV["ANTHROPIC_MODEL"]
@@ -504,8 +506,8 @@ module ClaudeSwarm
         parts << instance[:model]
       end
 
-      # Add resume flag if restoring session
-      if @restore_session_path
+      # Add resume flag if restoring session (Claude only)
+      if @restore_session_path && runner == "claude"
         # Look for main instance state file
         main_instance_name = @config.main_instance
         state_files = Dir.glob(File.join(@restore_session_path, "state", "*.json"))
@@ -525,7 +527,11 @@ module ClaudeSwarm
       end
 
       if @vibe || instance[:vibe]
-        parts << "--dangerously-skip-permissions"
+        if runner == "codex"
+          parts << "--full-auto"
+        else
+          parts << "--dangerously-skip-permissions"
+        end
       else
         # Build allowed tools list including MCP connections
         allowed_tools = instance[:allowed_tools].dup
@@ -536,14 +542,14 @@ module ClaudeSwarm
         end
 
         # Add allowed tools if any
-        if allowed_tools.any?
+        if allowed_tools.any? && runner == "claude"
           tools_str = allowed_tools.join(",")
           parts << "--allowedTools"
           parts << tools_str
         end
 
         # Add disallowed tools if any
-        if instance[:disallowed_tools]&.any?
+        if instance[:disallowed_tools]&.any? && runner == "claude"
           disallowed_tools_str = instance[:disallowed_tools].join(",")
           parts << "--disallowedTools"
           parts << disallowed_tools_str
@@ -552,43 +558,93 @@ module ClaudeSwarm
 
       # Always add instance prompt if it exists
       if instance[:prompt]
-        parts << "--append-system-prompt"
-        parts << instance[:prompt]
+        if runner == "claude"
+          parts << "--append-system-prompt"
+          parts << instance[:prompt]
+        else
+          @codex_system_prompt = instance[:prompt]
+        end
       end
 
       parts << "--debug" if @debug
 
-      # Add additional directories with --add-dir
-      if instance[:directories].size > 1
+      # Add additional directories with --add-dir (Claude only)
+      if instance[:directories].size > 1 && runner == "claude"
         instance[:directories][1..].each do |additional_dir|
           parts << "--add-dir"
           parts << additional_dir
         end
       end
 
-      mcp_config_path = @generator.mcp_config_path(@config.main_instance)
-      parts << "--mcp-config"
-      parts << mcp_config_path
+      if runner == "claude"
+        mcp_config_path = @generator.mcp_config_path(@config.main_instance)
+        parts << "--mcp-config"
+        parts << mcp_config_path
+      else
+        # Inject MCP servers into Codex via -c config overrides
+        begin
+          mcp_config_path = @generator.mcp_config_path(@config.main_instance)
+          if File.exist?(mcp_config_path)
+            mcp_json = JsonHandler.parse_file!(mcp_config_path)
+            mcp_servers = mcp_json["mcpServers"] || {}
+            mcp_servers.each do |name, cfg|
+              if cfg["type"] == "stdio"
+                parts << "-c" << "mcp_servers.#{name}.command=#{cfg["command"]}"
+                if cfg["args"] && !cfg["args"].empty?
+                  parts << "-c" << "mcp_servers.#{name}.args=#{cfg["args"].to_json}"
+                end
+                if cfg["env"] && !cfg["env"].empty?
+                  parts << "-c" << "mcp_servers.#{name}.env=#{cfg["env"].to_json}"
+                end
+              elsif cfg["type"] == "sse"
+                if cfg["url"]
+                  parts << "-c" << "mcp_servers.#{name}.url=#{cfg["url"]}"
+                end
+              end
+            end
+          end
+        rescue StandardError => e
+          logger.warn { "Failed to inject Codex MCP config overrides: #{e.message}" }
+        end
+      end
 
       # Add settings file if it exists for the main instance
       settings_file = @settings_generator.settings_path(@config.main_instance)
-      if File.exist?(settings_file)
+      if File.exist?(settings_file) && runner == "claude"
         parts << "--settings"
         parts << settings_file
       end
 
       # Handle different modes
       if @non_interactive_prompt
-        # Non-interactive mode with -p
-        parts << "-p"
-        parts << @non_interactive_prompt
-        parts << "--verbose"
-        parts << "--output-format=stream-json"
+        # Non-interactive mode
+        if runner == "codex"
+          # Use codex exec in non-interactive mode
+          codex_parts = [runner, "exec", "--model", instance[:model]]
+          codex_parts << "--cd" << instance[:directory]
+          prompt = @non_interactive_prompt
+          prompt = "#{@codex_system_prompt}\n\n#{prompt}" if @codex_system_prompt
+          codex_parts << prompt
+          parts = codex_parts
+        else
+          parts << "-p"
+          parts << @non_interactive_prompt
+          parts << "--verbose"
+          parts << "--output-format=stream-json"
+        end
       elsif @interactive_prompt
-        # Interactive mode with initial prompt (no -p flag)
-        parts << @interactive_prompt
+        # Interactive mode with initial prompt
+        prompt = @interactive_prompt
+        prompt = "#{@codex_system_prompt}\n\n#{prompt}" if @codex_system_prompt && runner == "codex"
+        parts << prompt
       end
       # else: Interactive mode without initial prompt - nothing to add
+
+      # For Codex, set working directory in interactive mode
+      if runner == "codex" && !@non_interactive_prompt
+        parts << "--cd"
+        parts << instance[:directory]
+      end
 
       parts
     end

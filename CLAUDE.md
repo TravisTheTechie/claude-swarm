@@ -6,6 +6,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Claude Swarm is a Ruby gem that orchestrates multiple Claude Code instances as a collaborative AI development team. It enables running AI agents with specialized roles, tools, and directory contexts, communicating via MCP (Model Context Protocol).
 
+It can launch the main session using either the Claude CLI (default) or the Codex CLI. Choose the runner via:
+- CLI: `--runner [claude|codex]`
+- Env: `CLAUDE_SWARM_RUNNER=codex`
+- Config: `swarm.runner: codex`
+
+### Codex MCP Injection
+
+When `runner: codex`, the orchestrator injects MCP servers for the main session using Codex `-c` config overrides, derived from the per-session `*.mcp.json` file. Example shape:
+
+```
+codex --model sonnet \
+  -c mcp_servers.helper.command="claude-swarm" \
+  -c mcp_servers.helper.args='["mcp-serve", "--name", "helper", ...]' \
+  -c mcp_servers.remote.url="http://localhost:8931/sse" \
+  --cd /path/to/dir
+```
+
+No writes to `~/.codex/config.toml` are performed; overrides are session-scoped. If Codex later exposes more detailed MCP configuration (e.g., headers), update `Orchestrator#build_main_command` mapping accordingly.
+
 ## Development Commands
 
 ### Testing

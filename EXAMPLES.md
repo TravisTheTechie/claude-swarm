@@ -145,6 +145,38 @@ swarm:
 -- Affecting 15% of traffic, primarily checkout flows
 ```
 
+## Codex Runner Example
+
+If you prefer using the Codex CLI as the main interactive UI instead of Claude, set the runner to `codex`.
+
+Minimal example (see `examples/codex-runner.yml`):
+
+```yaml
+version: 1
+swarm:
+  name: "Codex Runner Demo"
+  main: lead
+  runner: codex
+  instances:
+    lead:
+      description: "Lead developer coordinating the team (Codex runner)"
+      directory: .
+      model: sonnet
+      allowed_tools: [Read, Edit, Write, Bash]
+```
+
+Run it with:
+
+```bash
+claude-swarm --runner codex
+# or persist in config (as above)
+CLAUDE_SWARM_RUNNER=codex claude-swarm
+```
+
+Notes:
+- The runner only changes the main interactive shell (claude vs codex). MCP wiring and connected instances continue to use `claude mcp serve` internally for tool access.
+- If your Codex CLI uses different flags from Claude for model, MCP config, settings, or resume, adjust accordingly or let us know to update the mapping.
+
 **Coordinator asks code_expert:** "What changed around 2:15 PM yesterday that could cause this?"
 
 **Code expert:** 
@@ -161,4 +193,3 @@ swarm:
 **Code expert:** "Two options: downgrade to 3.1.9 or configure explicit pooling with `pool_size: 10` in initializer"
 
 **PR expert:** "Created PR #1234: 'Fix: Enable HTTP connection pooling for 40% latency reduction' with performance benchmarks and rollback plan"
-
